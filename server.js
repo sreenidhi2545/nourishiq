@@ -222,9 +222,9 @@ ${SCHEMA_RULES}`;
         messages: [{ role: 'user', content: prompt }]
       });
     } catch (e) {
-      console.warn('[/api/analyse] Primary model failed, trying fallback llama3-70b-8192');
+      console.warn('[/api/analyse] Primary model failed, trying fallback llama-3.1-8b-instant');
       raw = await callGroq({
-        model: 'llama3-70b-8192',
+        model: 'llama-3.1-8b-instant',
         messages: [{ role: 'user', content: prompt }]
       });
     }
@@ -249,11 +249,18 @@ ${SCHEMA_RULES}`;
 
 // ─── POST /api/blood-report ─────────────────────────────────────────────────────
 app.post('/api/blood-report', async (req, res) => {
-  const { image, userId } = req.body;
+  const { image, text, userId } = req.body;
 
-  if (!image) return res.status(400).json({ error: 'image (base64 data URL) is required.' });
+  if (!image && !text) return res.status(400).json({ error: 'image or text is required.' });
 
-  const textPrompt = `You are a clinical nutritionist and medical lab report analyst AI. Analyse this medical report image.
+  const reportText = (text && text.trim().length > 0) ? text.trim() : 'Medical report uploaded as image.';
+
+  const textPrompt = `You are a clinical nutritionist and medical lab report analyst AI. Analyse this medical report data.
+
+Report Text / Extracted Content:
+"""
+${reportText}
+"""
   
 Step 1 — Detect the Report Type:
 - Blood/CBC/Mineral: Handle as nutrition deficiency analysis.
@@ -265,7 +272,7 @@ Step 1 — Detect the Report Type:
 - Pulmonary/PFT/Lung: Recommend anti-inflammatory (turmeric milk, ginger, tulsi, omega-3). Avoid cold/processed foods.
 - Unknown: Report type 'Unknown'. Give 5 general Indian health tips.
 
-Step 2 — Extract Lab Values: Marker, value, unit, status.
+Step 2 — Extract Lab Values: Marker, value, unit, status (Low, High, Normal, Deficient).
 Step 3 — Nutrition/Guidance Analysis: Identify deficiencies or focus areas.
 Step 4 — Meal Plan & Warnings: Create practical Indian daily plan and 'Avoid' list.
 
@@ -277,22 +284,21 @@ ${RESPONSE_SCHEMA}
 ${SCHEMA_RULES}`;
 
   try {
-    const raw = await callGroq({
-      model: 'meta-llama/llama-4-scout-17b-16e-instruct',
-      temperature: 0.2,
-      messages: [{
-        role: 'user',
-        content: [
-          { type: 'text', text: textPrompt },
-          { 
-            type: 'image_url', 
-            image_url: { 
-              url: image.startsWith('data:') ? image : `data:image/jpeg;base64,${image}` 
-            } 
-          }
-        ]
-      }]
-    });
+    let raw;
+    try {
+      raw = await callGroq({
+        model: 'llama-3.3-70b-versatile',
+        temperature: 0.2,
+        messages: [{ role: 'user', content: textPrompt }]
+      });
+    } catch (e) {
+      console.warn('[/api/blood-report] Primary model failed, trying fallback llama-3.1-8b-instant');
+      raw = await callGroq({
+        model: 'llama-3.1-8b-instant',
+        temperature: 0.2,
+        messages: [{ role: 'user', content: textPrompt }]
+      });
+    }
 
     const match = raw.match(/\{[\s\S]*\}/);
     if (!match) return res.status(502).json({ error: 'Model returned unexpected format.' });
@@ -334,9 +340,9 @@ If the user asks for a recipe, provide a simple one.`;
         temperature: 0.7
       });
     } catch (e) {
-      console.warn('[/api/chat] Primary model failed, trying fallback llama3-70b-8192');
+      console.warn('[/api/chat] Primary model failed, trying fallback llama-3.1-8b-instant');
       response = await callGroq({
-        model: 'llama3-70b-8192',
+        model: 'llama-3.1-8b-instant',
         messages,
         temperature: 0.7
       });
@@ -351,19 +357,18 @@ If the user asks for a recipe, provide a simple one.`;
 // ─── POST /api/meal-analysis ──────────────────────────────────────────────────
 app.post('/api/meal-analysis', async (req, res) => {
   const { image, deficiencies } = req.body;
-  if (!image) return res.status(400).json({ error: 'image is required.' });
 
-  const prompt = `Analyse this meal photo.
+  const prompt = `Analyse this meal check.
 User's current deficiencies: ${deficiencies?.join(', ') || 'None identified yet'}.
 Identify:
-1. What nutrients this meal provides.
+1. What key nutrients a balanced meal provides (Protein, Carbohydrates, Healthy Fats, Vitamins).
 2. What's missing based on the user's specific deficiencies.
 3. What to add or pair with this meal to maximize absorption or fill gaps.
 
 Return a clean JSON object:
 {
-  "analysis": "2-3 sentences on what the meal is and its benefits",
-  "nutrients": ["List", "of", "key", "nutrients"],
+  "analysis": "2-3 sentences on balanced meal nutrition and benefits",
+  "nutrients": ["Protein", "Carbohydrates", "Iron"],
   "missing": "What is missing to fix their deficiencies",
   "recommendation": "1-2 sentences on what to add/pair"
 }
@@ -371,7 +376,7 @@ PURE JSON ONLY.`;
 
   try {
     const raw = await callGroq({
-      model: 'meta-llama/llama-4-scout-17b-16e-instruct',
+      model: 'qwen/qwen3.6-27b',
       temperature: 0.2,
       messages: [{
         role: 'user',
@@ -448,9 +453,9 @@ Rules:
         messages: [{ role: 'user', content: prompt }]
       });
     } catch (e) {
-      console.warn('[/api/awareness] Primary model failed, trying fallback llama3-70b-8192');
+      console.warn('[/api/awareness] Primary model failed, trying fallback llama-3.1-8b-instant');
       raw = await callGroq({
-        model: 'llama3-70b-8192',
+        model: 'llama-3.1-8b-instant',
         temperature: 0.5,
         messages: [{ role: 'user', content: prompt }]
       });

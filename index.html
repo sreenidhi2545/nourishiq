@@ -1856,8 +1856,14 @@ function uploadBloodReport(input) {
 
     try {
       let finalDataUrl = dataUrl;
+      let extractedText = '';
       if (file.type === 'application/pdf') {
-        if (hintEl) hintEl.textContent = 'Extracting page from PDF…';
+        if (hintEl) hintEl.textContent = 'Extracting lab text from PDF…';
+        try {
+          extractedText = await extractTextFromPDF(dataUrl);
+        } catch (e) {
+          console.warn('PDF text extraction notice:', e);
+        }
         finalDataUrl = await extractBase64ImageFromPDF(dataUrl);
       } else if (!file.type.startsWith('image/')) {
         throw new Error('Please upload a PDF or an image file.');
@@ -1868,7 +1874,7 @@ function uploadBloodReport(input) {
       const res = await fetch('/api/blood-report', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ image: finalDataUrl, userId: currentUserId })
+        body: JSON.stringify({ image: finalDataUrl, text: extractedText, userId: currentUserId })
       });
 
       if (!res.ok) {
